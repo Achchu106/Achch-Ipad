@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Achchu OS</title>
+    <script src="https://pubnub.com"></script>
+    <style>
+        :root { --neon: #bc13fe; --bg: #0a0015; --panel: #1a0033; --gold: #ffcc00; }
+        * { box-sizing: border-box; font-family: -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+        body, html { margin: 0; padding: 0; height: 100vh; background: var(--bg); color: white; overflow: hidden; }
+        #login-screen { position: fixed; inset: 0; background: var(--bg); z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .login-box { background: var(--panel); padding: 40px; border-radius: 30px; text-align: center; border: 2px solid var(--neon); box-shadow: 0 0 30px var(--neon); width: 85%; }
+        .btn { display: block; width: 100%; padding: 20px; margin: 10px auto; border-radius: 15px; border: none; cursor: pointer; font-weight: bold; font-size: 22px; }
+        #main-ui { display: none; height: 100vh; width: 100%; }
+        nav { width: 90px; background: var(--panel); border-right: 2px solid var(--neon); display: flex; flex-direction: column; align-items: center; padding: 30px 0; }
+        .nav-item { width: 65px; height: 65px; border-radius: 18px; margin-bottom: 25px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.05); font-size: 28px; }
+        .nav-item.active { background: var(--neon); box-shadow: 0 0 20px var(--neon); }
+        #master-link { display: none; border: 2px solid var(--gold); color: var(--gold); }
+        main { flex: 1; display: flex; flex-direction: column; padding: 25px; }
+        #content-area { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; }
+        .msg { padding: 18px; border-radius: 20px; max-width: 80%; font-size: 18px; }
+        .msg.admin { background: var(--neon); align-self: flex-start; }
+        .msg.guest { background: #222; align-self: flex-end; }
+        .msg.master-view { border: 1px solid var(--gold); background: rgba(255,204,0,0.1); width: 100%; }
+        #input-zone { display: flex; gap: 10px; padding: 20px 0; border-top: 1px solid #333; }
+        input { flex: 1; background: #000; border: 2px solid var(--neon); color: white; padding: 18px; border-radius: 15px; font-size: 20px; }
+    </style>
+</head>
+<body>
+    <div id="login-screen">
+        <h1 style="color: var(--neon); font-size: 40px; text-shadow: 0 0 15px var(--neon);">ACHCHU OS</h1>
+        <div class="login-box">
+            <button class="btn" style="background:#333; color:white;" onclick="enter('Gast')">GÄSTELOGIN</button>
+            <button class="btn" style="background:var(--neon); color:white;" onclick="document.getElementById('admin-box').style.display='block'">ADMINLOGIN</button>
+            <div id="admin-box" style="display:none; margin-top:15px;">
+                <input type="password" id="pin" placeholder="PIN" style="width:100%;">
+                <button onclick="check()" style="background:none; color:var(--neon); border:none; margin-top:10px; font-weight:bold; font-size:18px;">OK</button>
+            </div>
+        </div>
+    </div>
+    <div id="main-ui">
+        <nav><div class="nav-item active" id="n-h" onclick="tab('home')">🏠</div><div class="nav-item" id="n-d" onclick="tab('dash')">📊</div><div class="nav-item" id="master-link" onclick="tab('master')">👑</div><div class="nav-item" onclick="window.open('https://youtube.de')" style="color:#ff0000; border:1px solid #ff0000;">▶️</div></nav>
+        <main>
+            <h2 id="title" style="color:var(--neon);">Home</h2>
+            <div id="content-area"></div>
+            <div id="input-zone"><input type="text" id="msgI" placeholder="Nachricht..."><button onclick="send()" style="background:var(--neon); border:none; border-radius:15px; padding:0 25px; font-weight:bold; color:white;">SEND</button></div>
+        </main>
+    </div>
+    <script>
+        const pubnub = new PubNub({
+            publishKey: "pub-c-8982c52d-3061-4cba-a9f3-d1fb3b662124", 
+            subscribeKey: "sub-c-b3502a0a-f25e-4be8-8f97-cd86500c0464",
+            userId: "u" + Math.random()
+        });
+        const admins = { "1111": "Achchu", "2222": "Finn", "3333": "Matei" };
+        let user = "Gast"; let curTab = 'home';
+        function check() { const p = document.getElementById('pin').value; if(admins[p]) { if(p === "1111") document.getElementById('master-link').style.display = 'flex'; enter(admins[p]); } else alert("Falsch!"); }
+        function enter(n) { user = n; document.getElementById('login-screen').style.display = 'none'; document.getElementById('main-ui').style.display = 'flex'; pubnub.addListener({ message: (m) => render(m.message) }); pubnub.subscribe({ channels: ['ch1'] }); load(); }
+        function tab(t) { curTab = t; document.getElementById('n-h').classList.toggle('active', t === 'home'); document.getElementById('n-d').classList.toggle('active', t === 'dash'); document.getElementById('master-link').classList.toggle('active', t === 'master'); document.getElementById('title').innerText = t === 'home' ? "Home" : (t === 'dash' ? "Dashboard" : "Master Log"); document.getElementById('input-zone').style.display = t === 'home' ? 'flex' : 'none'; load(); }
+        function send() { const i = document.getElementById('msgI'); if(!i.value) return; pubnub.publish({ channel: 'ch1', message: { s: user, t: i.value, time: Date.now() } }); i.value = ""; }
+        function load() { pubnub.history({ channel: 'ch1', count: 50 }, (s, r) => { const a = document.getElementById('content-area'); a.innerHTML = ""; if(r.messages) r.messages.forEach(m => render(m.entry)); }); }
+        function render(m) { const a = document.getElementById('content-area'); const isAdm = Object.values(admins).includes(m.s); const exp = (Date.now() - m.time > 18000000);
+            if (curTab === 'master' && (m.s === "Finn" || m.s === "Matei")) {
+                const d = document.createElement('div'); d.className = "msg master-view"; d.innerHTML = `<b>LOG:</b> ${m.s}: ${m.t}`; a.appendChild(d);
+            } else if (!exp && curTab !== 'master') {
+                const d = document.createElement('div'); d.className = `msg ${isAdm ? 'admin' : 'guest'}`; d.innerHTML = `<b>${m.s}:</b> ${m.t}`; a.appendChild(d);
+            }
+            a.scrollTop = a.scrollHeight;
+        }
+    </script>
+</body>
+</html>
